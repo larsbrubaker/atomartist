@@ -517,6 +517,7 @@ impl WgpuCustomRender for TumbleCubeRenderer {
         if SSAA_SCALE >= 3 {
             fb.blit_downsample_3x_to(
                 ctx.device,
+                ctx.queue,
                 ctx.encoder,
                 ctx.target_view,
                 ctx.target_size,
@@ -527,6 +528,7 @@ impl WgpuCustomRender for TumbleCubeRenderer {
         } else {
             fb.blit_to(
                 ctx.device,
+                ctx.queue,
                 ctx.encoder,
                 ctx.target_view,
                 ctx.target_size,

@@ -142,9 +142,17 @@ fn a_quiet_progress_reporting_op_does_not_keep_the_loop_alive() {
 /// The hook is a process-global that other tests in this binary may also
 /// install, so the assertion is on the *draw signal*, which any correct
 /// hook raises, rather than on our own closure being the one that ran.
+///
+/// agg-gui counts wakeups per UI thread: a worker's signal goes to the
+/// queue of the UI thread it serves, and only that thread's `wants_draw`
+/// sees it. In the app that is the main queue, which the one UI thread
+/// owns and every unbound worker posts to. Here the host is this test's
+/// thread, on a queue of its own so no other test's signal can stand in
+/// for ours, and the worker is attached to that queue.
 #[test]
 fn a_worker_thread_settle_wakes_the_host() {
     crate::shell_init::install_storage_wakeups();
+    let host_queue = agg_gui::ui_thread::mark_current_thread_as_ui_thread_with_own_queue();
     let state = state();
     let completer = queue_pending_op(&state, "Opening a.bin", false);
 
@@ -153,7 +161,10 @@ fn a_worker_thread_settle_wakes_the_host() {
 
     // Settle it from another thread — the case a parked event loop cannot
     // discover on its own.
-    let worker = std::thread::spawn(move || completer.succeed(None));
+    let worker = std::thread::spawn(move || {
+        host_queue.attach_current_thread();
+        completer.succeed(None)
+    });
     worker.join().expect("worker finishes");
 
     assert!(
@@ -164,6 +175,7 @@ fn a_worker_thread_settle_wakes_the_host() {
         !state.pump_storage(),
         "and the very next pump applies and drains it"
     );
+    agg_gui::ui_thread::unbind_current_thread();
 }
 
 /// Nothing queued means nothing scheduled — an idle app must go all the

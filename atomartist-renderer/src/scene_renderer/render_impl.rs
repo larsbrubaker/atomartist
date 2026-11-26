@@ -591,6 +591,7 @@ impl WgpuCustomRender for WgpuSceneRenderer {
         let t_blit = web_time::Instant::now();
         scene_fb.blit_downsample_to(
             ctx.device,
+            ctx.queue,
             ctx.encoder,
             ctx.target_view,
             ctx.target_size,

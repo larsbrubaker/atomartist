@@ -106,8 +106,21 @@ fn schedule_evaluate_eventually_populates_last_mesh() {
 /// therefore ends with `signal_async_state_change`, which is what the
 /// host's waker hangs off. Without it the new geometry sat invisible until
 /// the user happened to move the mouse.
+///
+/// agg-gui counts wakeups per UI thread: the evaluation's worker is bound
+/// to no queue, so its signal goes to the main queue, and only the UI
+/// thread that owns the main queue sees it. In the app that is the one UI
+/// thread; here this test's thread takes that place, which it can because
+/// no other test in this binary becomes a UI thread.
 #[test]
 fn a_background_evaluation_signals_the_host() {
+    let main_queue = agg_gui::ui_thread::current_queue();
+    agg_gui::ui_thread::mark_current_thread_as_ui_thread();
+    assert!(
+        agg_gui::ui_thread::current_queue().same_queue(&main_queue),
+        "this test's thread owns agg-gui's main queue, as the app's UI thread does"
+    );
+
     let state = fresh_state();
     let id = {
         let mut g = state.graph.lock().unwrap();
@@ -140,4 +153,5 @@ fn a_background_evaluation_signals_the_host() {
         agg_gui::animation::wants_draw(),
         "a background evaluation must raise the draw signal that wakes the host"
     );
+    agg_gui::ui_thread::unbind_current_thread();
 }
