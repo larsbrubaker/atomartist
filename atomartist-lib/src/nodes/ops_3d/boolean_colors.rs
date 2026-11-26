@@ -41,12 +41,13 @@
 //! `as_original` refuses those (`ManifoldKernel.ImportAsOriginal` L682-691
 //! documents the same caveat). [`tag_original`] then keeps the untagged
 //! import: its triangles arrive in the result under whatever run they
-//! inherit rather than one this operand owns. In practice a soup operand
-//! routes the whole operation through the robust engine, whose result
-//! carries no run relations at all, so the colours degrade *wholesale* —
-//! every body falls back to the stand-in its call site chose (see
-//! [`Palette::paint_for`]). Losing the colours is much better than losing
-//! the boolean.
+//! inherit rather than one this operand owns. A soup operand routes the
+//! whole operation through the robust engine, which keeps run data as the
+//! exact one does (manifold-rust 0.18.0), so only the soup's own faces
+//! lose their colour: they land in a run nobody recorded and fall back to
+//! the stand-in the call site chose (see [`Palette::paint_for`]), while
+//! every taggable operand keeps its colour. Losing one operand's colour
+//! is much better than losing the boolean.
 //!
 //! ## Precedence
 //!

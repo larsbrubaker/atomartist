@@ -428,14 +428,35 @@ fn a_soup_operand_keeps_the_boolean_and_only_loses_its_color() {
     let union = boolean_op(&tagged, &solid, OpType::Add, BooleanOptions::default());
     assert_eq!(union.status(), Error::NoError, "the boolean still ran");
     assert!(union.volume() > 8.0, "both parts are in the union");
-    // A soup operand takes the whole boolean down the robust path, whose
-    // result carries no run relations at all — so the colours degrade
-    // *wholesale*, to the stand-in the caller chose (this body's own
-    // part), rather than to some other operand's colour.
-    assert_eq!(
-        palette.paint_for(&union.get_mesh_gl(-1), GREEN),
-        Some(RunPaint::Uniform(GREEN)),
-        "a soup in the operands costs the run data, and nothing else"
+    // A soup operand takes the whole boolean down the robust path, which
+    // keeps run data as the exact one does (manifold-rust 0.18.0). The
+    // solid's faces arrive in the run its id owns and stay RED; the soup's
+    // arrive in a run nobody recorded, so they wear the stand-in the
+    // caller chose (this body's own part), never the solid's colour.
+    let mesh = union.get_mesh_gl(-1);
+    let Some(RunPaint::PerTriangle(colors)) = palette.paint_for(&mesh, GREEN) else {
+        panic!("operands of two colours paint the union per face");
+    };
+    let stride = mesh.num_prop as usize;
+    let centroid_x = |tri: &[u32]| {
+        tri.iter().map(|v| mesh.vert_properties[*v as usize * stride]).sum::<f32>() / 3.0
+    };
+    // The soup spans x in [-1, 1]; what the union keeps of the solid, x in
+    // [1, 2.5]. The soup's x = 1 face is inside the solid, so no face
+    // straddles the two.
+    let (mut soup_faces, mut solid_faces) = (0, 0);
+    for (tri, color) in mesh.tri_verts.chunks_exact(3).zip(&colors) {
+        if centroid_x(tri) < 1.0 {
+            assert_eq!(*color, GREEN, "a soup face wears the caller's stand-in");
+            soup_faces += 1;
+        } else {
+            assert_eq!(*color, RED, "the taggable operand keeps its own colour");
+            solid_faces += 1;
+        }
+    }
+    assert!(
+        soup_faces > 0 && solid_faces > 0,
+        "both operands have faces in the union ({soup_faces} soup, {solid_faces} solid)"
     );
 }
 
