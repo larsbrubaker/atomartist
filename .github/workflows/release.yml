@@ -1,0 +1,33 @@
+# Release builds of AtomArtist, through the rust-apps family's shared release workflow in
+# NativeInstaller: a Linux tar.gz, a Windows zip and setup exe, and a macOS universal zip.
+#
+# A tag `v*` (matching demo-native's version) builds everything and publishes a GitHub Release.
+# A manual run (workflow_dispatch) only builds the packages and keeps them as workflow artifacts.
+#
+# The siblings are the repos ci.yml checks out beside atomartist (its crates' `../../<repo>` path
+# dependencies, and theirs).
+#
+# The uninstall GUID identifies AtomArtist's install on every PC: it must never change.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    uses: larsbrubaker/NativeInstaller/.github/workflows/rust-app-release.yml@main
+    with:
+      name: AtomArtist
+      id: atomartist
+      package: demo-native
+      bin: atomartist
+      siblings: agg-gui agg-rust manifold-rust clipper2-rust tess2-rust
+      ico: assets/icon/atomartist.ico
+      png: assets/icon/atomartist-1024.png
+      uninstall-guid: "{CAD199CD-D55A-443B-8DF4-807859C12DC2}"
+      macos-category: public.app-category.graphics-design
