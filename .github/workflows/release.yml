@@ -30,4 +30,6 @@ jobs:
       ico: assets/icon/atomartist.ico
       png: assets/icon/atomartist-1024.png
       uninstall-guid: "{CAD199CD-D55A-443B-8DF4-807859C12DC2}"
+      # The bundled fonts' licenses (SIL OFL 1.1) ship beside the app with the README and LICENSE.
+      files: README.md LICENSE atomartist-ui/assets/FontAwesome-LICENSE-OFL.txt
       macos-category: public.app-category.graphics-design
