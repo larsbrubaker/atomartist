@@ -58,8 +58,12 @@ opt-level = 2
 # sibling submodules in the rust-apps directory while we develop them in
 # tandem. To switch to published crates, comment out this section.
 #
-# [patch.crates-io]
-# agg-gui       = { path = "../agg-gui/agg-gui" }
+# The one live entry: the crash-report crate (demo-native) depends on agg-gui from
+# crates.io, and its prompt sheet must be the same agg-gui as the app's path dependency,
+# or its widget would not be ours. CI and the release workflow check agg-gui out beside
+# atomartist, so this resolves there as it does here.
+[patch.crates-io]
+agg-gui       = { path = "../agg-gui/agg-gui" }
 # manifold-rust = { path = "../manifold-rust" }
 # clipper2-rust = { path = "../clipper2-rust" }
 # tess2-rust    = { path = "../tess2-rust" }

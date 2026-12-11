@@ -126,6 +126,21 @@ fn main() -> Result<(), ShellError> {
         config = config.with_screenshot(path.clone(), warmup_frames);
     }
 
+    // Panic reports go beside the settings file and are offered on the next start. Release
+    // builds carry the ingest key (CRASH_REPORTER_KEY, the release workflow's secret); other
+    // builds keep reports but never send them. Screenshot runs keep no reports.
+    let reporter = settings_path
+        .as_ref()
+        .and_then(|path| path.parent())
+        .filter(|_| cli.screenshot_to.is_none())
+        .map(|dir| {
+            crash_report::install(crash_report::Config::new(
+                env!("CARGO_PKG_VERSION"),
+                option_env!("CRASH_REPORTER_KEY"),
+                dir.to_path_buf(),
+            ))
+        });
+
     let screenshot_path = cli.screenshot_to.clone();
     let result = agg_gui_shell::run(config, move |init| {
         let window = Arc::clone(init.window());
@@ -180,6 +195,7 @@ fn main() -> Result<(), ShellError> {
         let browser_modal = atomartist_ui::file_browser::FileBrowserModalHandle::new();
         let (root, debug) =
             build_app(state.clone(), dialogs.clone(), loaded_settings, browser_modal);
+        let root = with_crash_report_prompt(root, reporter.as_ref());
         let app = agg_gui::App::new(root);
 
         let mut settings_auto_save = agg_gui::persistence::AutoSave::new();
@@ -221,6 +237,32 @@ fn main() -> Result<(), ShellError> {
         }
     }
     result
+}
+
+/// Act on the reports a previous run left: send them, or stack the crash reporter's
+/// ask-once sheet (the answer is remembered) above `root`. The sheet uses the system font
+/// `install_theme_and_fonts` installed.
+fn with_crash_report_prompt(
+    root: Box<dyn agg_gui::Widget>,
+    reporter: Option<&crash_report::Reporter>,
+) -> Box<dyn agg_gui::Widget> {
+    let Some(reporter) = reporter else {
+        return root;
+    };
+    match reporter.next_step() {
+        crash_report::NextStep::Send => {
+            reporter.send_pending();
+            root
+        }
+        crash_report::NextStep::Ask(count) => {
+            let Some(font) = agg_gui::font_settings::current_system_font() else {
+                return root;
+            };
+            let sheet = crash_report::prompt::sheet(reporter, "AtomArtist", count, font);
+            Box::new(agg_gui::Stack::new().add(root).add(sheet))
+        }
+        crash_report::NextStep::Nothing => root,
+    }
 }
 
 /// Position half of the window restore. Decide what the saved bounds map to

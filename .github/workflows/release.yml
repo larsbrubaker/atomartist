@@ -33,3 +33,7 @@ jobs:
       # The bundled fonts' licenses (SIL OFL 1.1) ship beside the app with the README and LICENSE.
       files: README.md LICENSE atomartist-ui/assets/FontAwesome-LICENSE-OFL.txt
       macos-category: public.app-category.graphics-design
+    # The app's CrashReporter ingest key: compiled into the release build, and used to upload
+    # its symbols. Without it the release still builds, but never sends crash reports.
+    secrets:
+      CRASH_REPORTER_KEY: ${{ secrets.CRASH_REPORTER_KEY }}
