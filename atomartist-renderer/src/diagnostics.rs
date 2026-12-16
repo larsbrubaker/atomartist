@@ -169,8 +169,13 @@ pub fn report_target_allocation(
 mod tests {
     use super::*;
 
+    // Both tests change the process-wide switch. Keep the other test from
+    // disabling logging between a toggle and its assertion.
+    static LOGGING: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
     #[test]
     fn logging_flag_round_trips() {
+        let _guard = LOGGING.lock().expect("logging test lock");
         set_logging(true);
         assert!(logging_enabled());
         set_logging(false);
@@ -182,6 +187,7 @@ mod tests {
     /// a black canvas with nothing in the console.
     #[test]
     fn over_limit_is_reported_regardless_of_log_flag() {
+        let _guard = LOGGING.lock().expect("logging test lock");
         set_logging(false);
         let limits = wgpu::Limits {
             max_texture_dimension_2d: 8192,
