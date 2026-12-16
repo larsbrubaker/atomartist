@@ -13,6 +13,7 @@ name = "atomartist_renderer"
 path = "src/lib.rs"
 
 [dependencies]
+agg-view3d = { path = "../../agg-gui/agg-view3d" }
 agg-gui        = { path = "../../agg-gui/agg-gui", default-features = false }
 agg-gui-wgpu   = { path = "../../agg-gui/agg-gui-wgpu", default-features = false }
 atomartist-lib = { path = "../atomartist-lib" }

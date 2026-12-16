@@ -335,27 +335,7 @@ impl Viewport3dWidget {
     /// when the backend is something else (e.g. software `GfxCtx`) — the
     /// caller then falls back to the wireframe path.
     fn try_push_wgpu_render(&mut self, ctx: &mut dyn DrawCtx, w: f64, h: f64) -> bool {
-        // The widget's local origin is (0,0); transform (w,h) into agg-gui
-        // screen-space pixels via the active DrawCtx affine. The transform
-        // maps widget-local → screen.
-        let any = match ctx.as_any_mut() { Some(a) => a, None => return false };
-        let wgpu_ctx = match any.downcast_mut::<agg_gui_wgpu::WgpuGfxCtx>() {
-            Some(c) => c,
-            None => return false,
-        };
-        let t = wgpu_ctx.transform();
-        let mut x0 = 0.0; let mut y0 = 0.0;
-        t.transform(&mut x0, &mut y0);
-        let mut x1 = w; let mut y1 = h;
-        t.transform(&mut x1, &mut y1);
-        let screen_rect = agg_gui::Rect::new(
-            x0.min(x1),
-            y0.min(y1),
-            (x1 - x0).abs(),
-            (y1 - y0).abs(),
-        );
-        wgpu_ctx.push_custom_render(self.scene.clone(), screen_rect);
-        true
+        agg_view3d::viewport::paint_scene(ctx, agg_gui::Rect::new(0.0, 0.0, w, h), self.scene.clone())
     }
 
     fn draw_mesh(&self, ctx: &mut dyn DrawCtx, mesh: &MeshGL, w: f64, h: f64) {

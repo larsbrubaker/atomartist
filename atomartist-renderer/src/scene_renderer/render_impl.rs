@@ -153,6 +153,12 @@ mod outline_matrix_tests {
 
 impl WgpuCustomRender for WgpuSceneRenderer {
     fn render(&mut self, ctx: WgpuCustomRenderCtx<'_>) {
+        // A collapsed or fully clipped pane has no visible scene to render.
+        if agg_view3d::viewport::ViewportLayout::new(
+            ctx.screen_rect, ctx.target_size, ctx.parent_clip,
+        ).is_none() {
+            return;
+        }
         let t_total = web_time::Instant::now();
         let t_ensure = web_time::Instant::now();
         self.ensure_state(ctx.device, ctx.queue, ctx.surface_format);
@@ -164,9 +170,6 @@ impl WgpuCustomRender for WgpuSceneRenderer {
         // them back down to this rect.
         let screen_w = ctx.screen_rect.width.max(1.0) as u32;
         let screen_h = ctx.screen_rect.height.max(1.0) as u32;
-        if screen_w == 0 || screen_h == 0 {
-            return;
-        }
         // Keep `viewport_size` in lockstep with the on-screen rect from
         // `ctx.screen_rect` — it feeds the projection's aspect ratio.
         // Without this assignment the field stays at its `(0, 0)`
