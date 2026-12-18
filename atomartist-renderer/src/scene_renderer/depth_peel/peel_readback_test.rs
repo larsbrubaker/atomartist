@@ -201,42 +201,27 @@ fn render_layers_proj(
     // `ambient_only` → flat 0.5 grey regardless of normal (isolates the
     // composite math). Otherwise use the renderer's real two-light rig
     // (see `WgpuSceneRenderer::new`) so back-face shading is exercised.
-    let u = if ambient_only {
-        PeelUniforms {
-            proj,
-            view: identity(),
-            light_dir0: [0.0, 0.0, 1.0, 0.0],
-            light_dir1: [0.0, 0.0, 1.0, 0.0],
-            light_diffuse0: [0.0; 4],
-            light_specular0: [0.0; 4],
-            light_ambient0: [0.0; 4],
-            light_diffuse1: [0.0; 4],
-            light_specular1: [0.0; 4],
-            global_ambient: [0.5, 0.5, 0.5, 0.0],
-            material_specular: [0.0; 4],
-            base_color: [1.0, 1.0, 1.0, 1.0],
-            params: [1.0, 0.0, 0.0, 0.0],
-            resolution: [w as f32, h as f32, super::peel_bias(device), 0.0],
-            wire_color: [0.0, 0.0, 0.0, 0.0],
+    use agg_view3d::lighting::{LightingData, light_uniform};
+    let lighting = if ambient_only {
+        LightingData {
+            sky_ambient: [0.5; 3],
+            ground_ambient: [0.5; 3],
+            diffuse_light0: [0.; 3],
+            diffuse_light1: [0.; 3],
+            specular_strength: 0.,
+            ..Default::default()
         }
     } else {
-        PeelUniforms {
-            proj,
-            view: identity(),
-            light_dir0: [-0.577_350_3, -0.577_350_3, 0.577_350_3, 0.0],
-            light_dir1: [0.577_350_3, 0.577_350_3, 0.577_350_3, 0.0],
-            light_diffuse0: [0.7, 0.7, 0.7, 0.0],
-            light_specular0: [0.0; 4],
-            light_ambient0: [0.0; 4],
-            light_diffuse1: [0.5, 0.5, 0.5, 0.0],
-            light_specular1: [0.0; 4],
-            global_ambient: [0.2, 0.2, 0.2, 0.0],
-            material_specular: [0.0; 4],
-            base_color: [1.0, 1.0, 1.0, 1.0],
-            params: [1.0, 0.0, 0.0, 0.0],
-            resolution: [w as f32, h as f32, super::peel_bias(device), 0.0],
-            wire_color: [0.0, 0.0, 0.0, 0.0],
-        }
+        LightingData::default()
+    };
+    let u = PeelUniforms {
+        proj,
+        view: identity(),
+        lights: light_uniform(&lighting),
+        base_color: [1.0; 4],
+        params: [0.0; 4],
+        resolution: [w as f32, h as f32, super::peel_bias(device), 0.0],
+        wire_color: [0.0; 4],
     };
 
     let mut encoder = device.create_command_encoder(&Default::default());

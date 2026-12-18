@@ -100,7 +100,7 @@ dependencies = [
 
 [[package]]
 name = "agg-gui-node-editor"
-version = "0.0.11"
+version = "0.0.12"
 dependencies = [
  "agg-gui",
  "web-time",
@@ -1157,7 +1157,7 @@ dependencies = [
 
 [[package]]
 name = "demo-native"
-version = "0.0.2"
+version = "0.0.3"
 dependencies = [
  "agg-gui",
  "agg-gui-shell",

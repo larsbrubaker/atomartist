@@ -21,7 +21,14 @@
 //! against a rotating polar layout (`RotatedMargin` in the C# source),
 //! not the "fill the parent" stretch `Stack` does.
 
+#[cfg(test)]
 use std::f64::consts::TAU;
+#[cfg(test)]
+use atomartist_renderer::navigation::HUD_RING_RADIUS as RING_RADIUS;
+use atomartist_renderer::navigation::{
+    ring_offset, HudElement, NavigationMode, BUTTON_SIZE, TUMBLE_CUBE_SIZE as CUBE_SIZE,
+    TUMBLE_CUBE_MARGIN_RIGHT as CUBE_MARGIN_RIGHT, TUMBLE_CUBE_MARGIN_TOP as CUBE_MARGIN_TOP,
+};
 use std::sync::Arc;
 
 use agg_gui::{
@@ -43,22 +50,6 @@ use crate::mattercad_icons::MatterCadIcon;
 mod viewport_overlay_hud_bay;
 use viewport_overlay_hud_bay::HudBayLayer;
 
-/// Pixel side of the tumble cube widget itself (radius from centre is
-/// `CUBE_SIZE / 2`).  Matches MatterCAD's `100 * DeviceScale` in
-/// `TumbleCubeControl::TumbleCubeControl`.
-const CUBE_SIZE: f64 = 100.0;
-/// Distance from the cube centre to button centres on the ring.
-/// Matches MatterCAD's `radius = 70 * DeviceScale` in
-/// `View3DWidget.RotatedMargin`.
-const RING_RADIUS: f64 = 70.0;
-/// Right / top margin of the cube within the overlay — matches
-/// MatterCAD's `Margin = new BorderDouble(0, 0, 40, 45)`.
-const CUBE_MARGIN_RIGHT: f64 = 40.0;
-const CUBE_MARGIN_TOP: f64 = 45.0;
-/// Side of every ring button.  MatterCAD's PNG icons are 16 px and
-/// `ThemedRadioIconButton` adds roughly 8 px theme padding around them
-/// for the circular fill, giving an effective ~32 px button.
-const BUTTON_SIZE: f64 = 32.0;
 /// HUD bay stroke width (matches MatterCAD's `width = 17 * scale`).
 const HUD_STROKE_WIDTH: f64 = 17.0;
 /// Radial gap between the cube edge and the bay's stroke centerline.
@@ -147,42 +138,30 @@ pub fn build_viewport_overlay(state: AppState, font: Arc<Font>) -> Box<dyn Widge
 
     let mut overlay = ViewportOverlay::new(viewport, cube);
 
-    // Ring buttons. Positions match MatterCAD's `RotatedMargin` call
-    // sites in `CreateTumbleCubeAndControls`:
-    //   Tau * .30 → Home (down-left)
-    //   Tau * .40 → Zoom-to-Selection (further down-left)
-    //   Tau * .15 → PartSelect
-    //   Tau * .05 → Rotate
-    //  -Tau * .05 → Translate (Pan)
-    //  -Tau * .15 → Scale (Zoom)
-    //  -Tau * .30 → Perspective (right of cube)
-    //  -Tau * .40 → Turntable (further right)
-    // Tool radio cluster — each button maps to one of MatterCAD's
-    // `ThemedRadioIconButton` entries in `View3DWidget.CreateTumbleCubeAndControls`.
     add_tool_button(
-        &mut overlay, &state, &font, TAU * 0.15,
+        &mut overlay, &state, &font, HudElement::Mode(NavigationMode::PartSelect).angle(),
         MatterCadIcon::PartSelect, ViewportTool::Select,
         "Select parts",
     );
     add_tool_button(
-        &mut overlay, &state, &font, TAU * 0.05,
+        &mut overlay, &state, &font, HudElement::Mode(NavigationMode::Rotate).angle(),
         MatterCadIcon::Rotate, ViewportTool::Rotate,
         "Rotate view",
     );
     add_tool_button(
-        &mut overlay, &state, &font, -TAU * 0.05,
+        &mut overlay, &state, &font, HudElement::Mode(NavigationMode::Translate).angle(),
         MatterCadIcon::Translate, ViewportTool::Pan,
         "Move view",
     );
     add_tool_button(
-        &mut overlay, &state, &font, -TAU * 0.15,
+        &mut overlay, &state, &font, HudElement::Mode(NavigationMode::Scale).angle(),
         MatterCadIcon::Scale, ViewportTool::Zoom,
         "Zoom view",
     );
-    add_home_button(&mut overlay, &state, &font, TAU * 0.30);
-    add_zoom_to_sel_button(&mut overlay, &state, &font, TAU * 0.40);
-    add_turntable_button(&mut overlay, &state, &font, -TAU * 0.40);
-    add_perspective_button(&mut overlay, &state, &font, -TAU * 0.30);
+    add_home_button(&mut overlay, &state, &font, HudElement::Home.angle());
+    add_zoom_to_sel_button(&mut overlay, &state, &font, HudElement::ZoomToSelection.angle());
+    add_turntable_button(&mut overlay, &state, &font, HudElement::Turntable.angle());
+    add_perspective_button(&mut overlay, &state, &font, HudElement::Projection.angle());
 
     add_bottom_row(&mut overlay, &state, &font);
 
@@ -301,8 +280,7 @@ impl Widget for ViewportOverlay {
                     // 0 = up, CCW positive — translate to widget-local
                     // pixel offset from the cube centre.  Y-up: "up"
                     // means +Y; sin/cos give the offset.
-                    let dx = -angle.sin() * RING_RADIUS;
-                    let dy = angle.cos() * RING_RADIUS;
+                    let Point { x: dx, y: dy } = ring_offset(angle);
                     child.layout(size);
                     child.set_bounds(Rect::new(
                         cube_cx + dx - size.width * 0.5,

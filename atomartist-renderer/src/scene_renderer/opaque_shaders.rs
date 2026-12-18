@@ -26,27 +26,18 @@
 //   (transformed by model→view in the vertex stage). No screen-space
 //   derivatives — a derivative-reconstructed normal spikes at triangle
 //   edges under perspective and streaks the surface.
-// * A global ambient plus two camera-fixed directional lights, each
-//   contributing per-light ambient + diffuse. No specular.
+// * MatterCAD hemisphere lighting with a key, fill and specular highlight.
 // * sRGB-encoded base colour: the shader converts sRGB → linear before
 //   lighting and outputs linear (the surface format does the
 //   linear → sRGB encode on present).
 
-pub(super) const SCENE_SHADER: &str = r#"
+pub(super) const SCENE_SHADER: &str = concat!(agg_view3d::lighting_wgsl!(), r#"
 struct U {
     proj: mat4x4<f32>,
     view: mat4x4<f32>,
-    light_dir0: vec4<f32>,
-    light_dir1: vec4<f32>,
-    light_diffuse0: vec4<f32>,
-    light_specular0: vec4<f32>,
-    light_ambient0: vec4<f32>,
-    light_diffuse1: vec4<f32>,
-    light_specular1: vec4<f32>,
-    global_ambient: vec4<f32>,
-    material_specular: vec4<f32>,
+    lights: Lights,
     base_color: vec4<f32>,    // fallback when no bodies are bound
-    params: vec4<f32>,        // x = shininess, y = wire width (px)
+    params: vec4<f32>,        // y = wire width (px)
     resolution: vec4<f32>,    // xy = pixel size, zw = pad
     wire_color: vec4<f32>,    // folded-in edge colour (a scales alpha)
 };
@@ -175,18 +166,7 @@ fn srgb_to_linear(srgb: vec3<f32>) -> vec3<f32> {
 }
 
 fn shade(base_color_srgb: vec3<f32>, n: vec3<f32>) -> vec3<f32> {
-    let base = srgb_to_linear(base_color_srgb);
-
-    let l0 = normalize(u.light_dir0.xyz);
-    let ndotl0 = max(dot(n, l0), 0.0);
-    let lit0 = u.light_ambient0.rgb * base + u.light_diffuse0.rgb * base * ndotl0;
-
-    let l1 = normalize(u.light_dir1.xyz);
-    let ndotl1 = max(dot(n, l1), 0.0);
-    let lit1 = u.light_diffuse1.rgb * base * ndotl1;
-
-    let global_amb = u.global_ambient.rgb * base;
-    return global_amb + lit0 + lit1;
+    return lightSurface(u.lights, srgb_to_linear(base_color_srgb), n);
 }
 
 @fragment
@@ -219,4 +199,4 @@ fn fs(in: VOut) -> FsOut {
     out.depth_color = vec4<f32>(in.clip.z, 0.0, 0.0, 1.0);
     return out;
 }
-"#;
+"#);

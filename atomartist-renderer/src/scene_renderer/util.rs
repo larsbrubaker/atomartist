@@ -82,8 +82,3 @@ pub(super) fn ensure_scene_depth_color(
     let view = tex.create_view(&wgpu::TextureViewDescriptor::default());
     *slot = Some((tex, view));
 }
-
-pub(super) fn normalize3(v: [f32; 3]) -> [f32; 3] {
-    let l = (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]).sqrt().max(1e-12);
-    [v[0] / l, v[1] / l, v[2] / l]
-}

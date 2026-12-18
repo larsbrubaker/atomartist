@@ -30,12 +30,7 @@ use super::util::SCENE_DEPTH_COLOR_FORMAT;
 /// dual-peel colour shader. Layout matches the WGSL `U` struct in
 /// `SCENE_SHADER` and `DUAL_PEEL_COLOR_SHADER` field-for-field.
 ///
-/// Port of NodeDesigner's `createDepthPeelMaterial` uniform set:
-/// projection + view as separate matrices (so the shader can pass
-/// view-space position through and shade in view space), two
-/// camera-fixed directional lights with independent diffuse +
-/// specular + per-light ambient, global ambient, configurable
-/// shininess, sRGB-encoded base colour. The `resolution` slot is
+/// The light block is shared with MatterCAD. The resolution slot is
 /// only meaningful for the peel pipeline (which samples the
 /// opaque-depth mirror at integer pixel coords) but kept in the
 /// shared layout so both pipelines bind an identical struct.
@@ -44,17 +39,9 @@ use super::util::SCENE_DEPTH_COLOR_FORMAT;
 pub struct Uniforms {
     pub proj: [f32; 16],
     pub view: [f32; 16],
-    pub light_dir0: [f32; 4],
-    pub light_dir1: [f32; 4],
-    pub light_diffuse0: [f32; 4],
-    pub light_specular0: [f32; 4],
-    pub light_ambient0: [f32; 4],
-    pub light_diffuse1: [f32; 4],
-    pub light_specular1: [f32; 4],
-    pub global_ambient: [f32; 4],
-    pub material_specular: [f32; 4],
+    pub lights: [f32; 32],
     pub base_color: [f32; 4],
-    /// `x` = Blinn-Phong shininess exponent, `y` = wireframe half-line
+    /// `y` = wireframe half-line
     /// width in pixels (edge modes; folded into the polygon pass).
     /// `zw` reserved.
     pub params: [f32; 4],

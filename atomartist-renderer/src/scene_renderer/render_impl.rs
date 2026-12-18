@@ -15,7 +15,6 @@ use super::depth_peel::{iteration_count, DEFAULT_LAYERS};
 use super::opaque_pass::Uniforms;
 use super::post_outline::{self, OutlineUniforms};
 use super::timings::{elapsed_ms, log_scene_timings, SceneTimings};
-use super::util::normalize3;
 use super::WgpuSceneRenderer;
 
 /// Wireframe half-line width in **screen** pixels, before the
@@ -257,28 +256,17 @@ impl WgpuCustomRender for WgpuSceneRenderer {
         let mvp = (proj * view).to_cols_array();
         let proj_arr = proj.to_cols_array();
         let view_arr = view.to_cols_array();
-        let l0 = normalize3(self.light_dir);
-        let l1 = normalize3(self.light_dir1);
-        let to_vec4 = |v: [f32; 3]| [v[0], v[1], v[2], 0.0];
         let uniforms = Uniforms {
             proj: proj_arr,
             view: view_arr,
-            light_dir0: to_vec4(l0),
-            light_dir1: to_vec4(l1),
-            light_diffuse0: to_vec4(self.light_diffuse0),
-            light_specular0: to_vec4(self.light_specular0),
-            light_ambient0: to_vec4(self.light_ambient0),
-            light_diffuse1: to_vec4(self.light_diffuse1),
-            light_specular1: to_vec4(self.light_specular1),
-            global_ambient: to_vec4(self.global_ambient),
-            material_specular: to_vec4(self.material_specular),
+            lights: agg_view3d::lighting::light_uniform(&self.lighting),
             base_color: self.base_color,
             // params.y = wireframe half-line width in framebuffer px
             // for the edge modes, folded into the surface shaders.
             // Scaled by the frame's supersample factor so the line keeps
             // a constant on-screen weight at any factor.
             params: [
-                self.shininess,
+                0.0,
                 EDGE_HALF_WIDTH_SCREEN_PX * ssaa as f32,
                 0.0,
                 0.0,

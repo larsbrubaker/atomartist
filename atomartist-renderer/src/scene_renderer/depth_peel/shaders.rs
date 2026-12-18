@@ -117,21 +117,13 @@ fn fs(in: VOut) -> @location(0) vec4<f32> {
 /// view-space lighting via `proj`/`view` split, dual camera-fixed
 /// directional lights, configurable shininess, sRGB-encoded base
 /// colour.
-pub const DUAL_PEEL_COLOR_SHADER: &str = r#"
+pub const DUAL_PEEL_COLOR_SHADER: &str = concat!(agg_view3d::lighting_wgsl!(), agg_view3d::peel_wgsl!(), r#"
 struct U {
     proj: mat4x4<f32>,
     view: mat4x4<f32>,
-    light_dir0: vec4<f32>,
-    light_dir1: vec4<f32>,
-    light_diffuse0: vec4<f32>,
-    light_specular0: vec4<f32>,
-    light_ambient0: vec4<f32>,
-    light_diffuse1: vec4<f32>,
-    light_specular1: vec4<f32>,
-    global_ambient: vec4<f32>,
-    material_specular: vec4<f32>,
+    lights: Lights,
     base_color: vec4<f32>,    // fallback only — body colour preferred
-    params: vec4<f32>,        // x = shininess, y = wire width (px)
+    params: vec4<f32>,        // y = wire width (px)
     resolution: vec4<f32>,    // xy = pixel size, z = peel bias
     wire_color: vec4<f32>,    // folded-in edge colour (a scales alpha)
 };
@@ -237,28 +229,8 @@ fn srgb_to_linear(srgb: vec3<f32>) -> vec3<f32> {
     return mix(low, high, step(vec3<f32>(0.04045), srgb));
 }
 
-// Blinn-Phong-ish surface shading, matching MatterCAD's `ApplyLighting`
-// for the dual-peel scene: a global ambient plus two camera-fixed
-// directional lights contributing per-light ambient + diffuse. No
-// specular — MatterCAD's transparent scene shading omits it, and a
-// specular term amplifies any normal noise into bright streaks. `n` is
-// the interpolated per-vertex view-space normal (see the vertex stage);
-// both faces are rendered, so a back face's `n` points away from the
-// viewer and its diffuse terms fall to zero, leaving the ambient floor —
-// exactly how the reference keeps far walls visible.
 fn shade(base_color: vec4<f32>, n: vec3<f32>) -> vec4<f32> {
-    let base = srgb_to_linear(base_color.rgb);
-
-    let l0 = normalize(u.light_dir0.xyz);
-    let ndotl0 = max(dot(n, l0), 0.0);
-    let lit0 = u.light_ambient0.rgb * base + u.light_diffuse0.rgb * base * ndotl0;
-
-    let l1 = normalize(u.light_dir1.xyz);
-    let ndotl1 = max(dot(n, l1), 0.0);
-    let lit1 = u.light_diffuse1.rgb * base * ndotl1;
-
-    let global_amb = u.global_ambient.rgb * base;
-    let lit = global_amb + lit0 + lit1;
+    let lit = lightSurface(u.lights, srgb_to_linear(base_color.rgb), n);
     return vec4<f32>(lit, base_color.a);
 }
 
@@ -334,7 +306,8 @@ fn fs(in: VOut) -> PeelOut {
         discard;
     }
 
-    if (cur_z - u.resolution.z > front_z && cur_z + u.resolution.z < back_z) {
+    let range = PeelRange(front_z, back_z);
+    if (insidePeelRange(range, cur_z, u.resolution.z)) {
         // Fragment lies strictly inside the slab — keep it for the
         // next iteration by expanding `dst_dual_depth` to include it.
         out.depth_range = vec4<f32>(-cur_z, cur_z, 0.0, 0.0);
@@ -355,16 +328,12 @@ fn fs(in: VOut) -> PeelOut {
     // fighting it in a separate pass. Coverage was computed in the
     // uniform prologue; applying it here uses no derivatives.
     let wired = wire_apply(shaded.rgb, shaded.a, wire_cov);
-    if (abs(cur_z - front_z) <= u.resolution.z) {
-        // Front-layer hit: premultiply (per MatterCAD's UnderBlend).
-        out.front_color = vec4<f32>(wired.rgb * wired.a, wired.a);
-    } else {
-        // Back-layer hit: standard over blend uses straight alpha.
-        out.back_color = wired;
-    }
+    let colors = peelColors(range, cur_z, u.resolution.z, wired);
+    out.front_color = colors.frontColor;
+    out.back_color = colors.backColor;
     return out;
 }
-"#;
+"#);
 
 /// Full-screen quad resolve. Verbatim WGSL port of
 /// [`DualDepthPeelingMath::ResolveForComposition`](../../../../../../MatterCAD/Submodules/agg-sharp/VorticeD3D/DualDepthPeelingMath.cs)
@@ -377,7 +346,7 @@ fn fs(in: VOut) -> PeelOut {
 ///
 /// The output is the composited opaque-over-back-over-front colour at
 /// each pixel, written straight into the renderer's HDR scene composite.
-pub const DUAL_PEEL_RESOLVE_SHADER: &str = r#"
+pub const DUAL_PEEL_RESOLVE_SHADER: &str = concat!(agg_view3d::resolve_peel_wgsl!(), r#"
 @group(0) @binding(0) var scene_color: texture_2d<f32>;
 @group(0) @binding(1) var front_accum: texture_2d<f32>;
 @group(0) @binding(2) var back_accum: texture_2d<f32>;
@@ -421,20 +390,6 @@ fn fs(in: VOut) -> @location(0) vec4<f32> {
     // (or the painted alpha) when something was. Keeping the alpha as-is
     // mirrors MatterCAD's ResolveForComposition which takes
     // sceneColor.W directly.
-    let scene_a = clamp(scene.a, 0.0, 1.0);
-    let remaining = clamp(front.a * (1.0 - back.a), 0.0, 1.0);
-    let transparent_a = 1.0 - remaining;
-    let combined_a = scene_a + (1.0 - scene_a) * transparent_a;
-    let scene_weight = scene_a * remaining;
-
-    let premul_rgb =
-        front.rgb
-        + front.a * back.rgb
-        + scene_weight * scene.rgb;
-
-    if (combined_a <= 1e-6) {
-        return vec4<f32>(0.0);
-    }
-    return vec4<f32>(premul_rgb / combined_a, combined_a);
+    return resolvePeel(vec4f(scene.rgb, clamp(scene.a, 0.0, 1.0)), front, back);
 }
-"#;
+"#);

@@ -45,7 +45,7 @@ mod peel_readback_test;
 /// MatterCAD: enough to resolve typical 3-D-print scenes without visible
 /// banding, cheap enough that even on integrated GPUs the chain runs
 /// in a handful of milliseconds.
-pub const DEFAULT_LAYERS: u32 = 6;
+pub const DEFAULT_LAYERS: u32 = agg_view3d::peel::DEFAULT_DEPTH_PEELING_LAYERS as u32;
 
 /// Number of dual-peel iterations needed to resolve `layers` storage
 /// slots. Identical formula to
@@ -56,11 +56,7 @@ pub const DEFAULT_LAYERS: u32 = 6;
 /// `<= 0 → 0` returns the same as MatterCAD's bug-resistance branch.
 #[inline]
 pub const fn iteration_count(layers: i32) -> u32 {
-    if layers <= 0 {
-        0
-    } else {
-        ((layers + 1) / 2) as u32
-    }
+    agg_view3d::peel::get_iteration_count(layers) as u32
 }
 
 /// Format of the `(-frontZ, backZ)` dual-depth ping-pong target, which

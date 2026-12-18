@@ -58,6 +58,7 @@ pub mod diagnostics;
 pub mod camera_animations;
 pub mod picking;
 pub mod scene_renderer;
+pub use agg_view3d::navigation;
 pub mod tumble_cube;
 pub mod viewport_widget;
 

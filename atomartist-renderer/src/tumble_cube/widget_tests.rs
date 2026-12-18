@@ -1,12 +1,8 @@
 //! Unit tests for [`super::widget::TumbleCubeWidget`].
 //!
-//! Split out of `widget.rs` so the main source file stays under the
-//! repository line-count guardrail (`atomartist-lib/tests/file_line_count.rs`).
-//! Pulled in via `#[path]` so it shares the parent module's private
-//! surface (e.g. `raycast_rendered_cube`).
-
 use super::*;
-use agg_gui::Modifiers;
+use agg_gui::{Modifiers, MouseButton, Point};
+use glam::Quat;
 use crate::camera::OrbitMode;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
@@ -396,13 +392,17 @@ fn orient_to_face_runs_to_completion_and_fires_hook_once() {
 
 #[test]
 fn raycast_uses_rendered_scaled_cube_bounds() {
-    // X=0.9 would hit the old unscaled [-1, 1] cube, but should
-    // miss the rendered cube because it is scaled to [-0.8, 0.8].
-    let miss = raycast_rendered_cube([0.9, 0.0, 5.0], [0.0, 0.0, -1.0]);
-    assert!(miss.is_none(), "ray outside the scaled cube should miss");
-
-    let hit = raycast_rendered_cube([0.7, 0.0, 5.0], [0.0, 0.0, -1.0])
-        .expect("ray inside the scaled cube should hit");
-    // Returned hit is model-space, so the front face is still z=1.
-    assert!((hit[2] - 1.0).abs() < 1e-4, "hit z = {}", hit[2]);
+    use agg_gui::widgets::tumble_cube::{CubeView, hit_test::CUBE_HALF_SIZE, view::CUBE_SCALE};
+    let identity = [[1.,0.,0.], [0.,1.,0.], [0.,0.,1.]];
+    let view = CubeView::new(&identity, 100., 100.);
+    // At the visible front plane the unscaled cube would still cover x=1.8.
+    // The drawn cube ends at x=1.6. Use the same ray as the actual widget.
+    let x_at_front = |px: f64| {
+        let (eye, d) = view.ray(px, 50.);
+        d[0] * (CUBE_HALF_SIZE - eye[2]) / d[2] * CUBE_SCALE
+    };
+    assert!((1.6..2.).contains(&x_at_front(90.)));
+    assert!(view.hit(90., 50.).is_none());
+    assert!(x_at_front(80.) < 1.6);
+    assert!(view.hit(80., 50.).is_some());
 }

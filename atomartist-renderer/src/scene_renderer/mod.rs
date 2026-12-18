@@ -404,37 +404,8 @@ pub struct WgpuSceneRenderer {
     /// still has a sane background colour). Per-body tint lives on
     /// each `Body::color`.
     pub base_color: [f32; 4],
-    /// Light 0 (key light) direction — used as a *view-space* (camera-
-    /// fixed) directional light, matching NodeDesigner's
-    /// `lightDir0` uniform default of `(-1, -1, 1).normalize()`.
-    pub light_dir: [f32; 3],
-    /// Light 1 (fill light) direction. Camera-fixed; NodeDesigner
-    /// default `(1, 1, 1).normalize()`.
-    pub light_dir1: [f32; 3],
-    /// Per-channel diffuse intensity of light 0 (NodeDesigner default
-    /// `(0.7, 0.7, 0.7)`).
-    pub light_diffuse0: [f32; 3],
-    /// Per-channel specular intensity of light 0 (NodeDesigner default
-    /// `(0.05, 0.05, 0.05)`).
-    pub light_specular0: [f32; 3],
-    /// Per-channel ambient intensity attached to light 0 (NodeDesigner
-    /// keeps this at zero and uses `global_ambient` for the scene-wide
-    /// floor).
-    pub light_ambient0: [f32; 3],
-    /// Per-channel diffuse intensity of light 1 (NodeDesigner default
-    /// `(0.5, 0.5, 0.5)`).
-    pub light_diffuse1: [f32; 3],
-    /// Per-channel specular intensity of light 1 (NodeDesigner default
-    /// `(0.05, 0.05, 0.05)`).
-    pub light_specular1: [f32; 3],
-    /// Per-channel scene-wide ambient (NodeDesigner default
-    /// `(0.2, 0.2, 0.2)`).
-    pub global_ambient: [f32; 3],
-    /// Per-channel material specular tint (NodeDesigner default
-    /// `(1.0, 1.0, 1.0)` — lets per-light specular control intensity).
-    pub material_specular: [f32; 3],
-    /// Blinn-Phong shininess exponent (NodeDesigner default `30.0`).
-    pub shininess: f32,
+    /// Shared CAD rig for opaque and translucent surfaces, in eye space.
+    pub lighting: agg_view3d::lighting::LightingData,
     /// Floor-grid line color — caller adapts to the active theme.
     /// Forwarded to [`crate::bed::BedRenderer::set_colors`] each
     /// frame; cheap when unchanged.
@@ -502,18 +473,7 @@ impl WgpuSceneRenderer {
             viewport_size: (0, 0),
             ssaa_scale: MAX_SSAA_SCALE,
             base_color: [0.62, 0.66, 0.78, 1.0],
-            // NodeDesigner `lightDir0 = (-1, -1, 1).normalize()`.
-            light_dir: [-0.577_350_3, -0.577_350_3, 0.577_350_3],
-            // NodeDesigner `lightDir1 = (1, 1, 1).normalize()`.
-            light_dir1: [0.577_350_3, 0.577_350_3, 0.577_350_3],
-            light_diffuse0: [0.7, 0.7, 0.7],
-            light_specular0: [0.05, 0.05, 0.05],
-            light_ambient0: [0.0, 0.0, 0.0],
-            light_diffuse1: [0.5, 0.5, 0.5],
-            light_specular1: [0.05, 0.05, 0.05],
-            global_ambient: [0.2, 0.2, 0.2],
-            material_specular: [1.0, 1.0, 1.0],
-            shininess: 30.0,
+            lighting: Default::default(),
             grid_line_color: [0.55, 0.58, 0.66, 0.7],
             // 80/255 — MatterCAD's `BedFillAlpha`.
             grid_fill_color: [0.985, 0.985, 0.99, 80.0 / 255.0],

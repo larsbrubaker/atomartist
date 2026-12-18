@@ -32,103 +32,63 @@ impl Viewport3dWidget {
     // both the rotate cursor and the per-move rotation math.
 
     pub(super) fn on_mouse_down(&mut self, pos: Point, button: MouseButton, mods: Modifiers) -> EventResult {
-        match button {
-            MouseButton::Right => {
-                // Right-drag → orbit, pivoting at the cursor hit
-                // point. `refresh_pivot` stores the world pivot in
-                // `self.mouse_down_world_pos`; the per-frame
-                // rotation in `on_mouse_move` then swings both eye
-                // and centre around that point via
-                // `OrbitCamera::orbit_drag_around` — so nothing
-                // moves on the mouse-down itself.
-                self.refresh_pivot(pos);
-                self.drag = CameraDrag::Orbit { last_local: pos };
-                EventResult::Consumed
-            }
-            MouseButton::Middle => {
-                // Resolve the pivot+plane up-front so the on-move
-                // pan math can ray-intersect against the saved
-                // plane every frame.
-                self.refresh_pivot(pos);
-                self.drag = CameraDrag::Pan { last_local: pos };
-                EventResult::Consumed
-            }
-            MouseButton::Left => {
-                // Modifier-aware fallbacks for users without dedicated
-                // middle/right buttons (trackpads). Match MatterCAD's docs.
-                let cam_snapshot = self.cam();
-                if mods.ctrl && mods.alt {
-                    self.drag = CameraDrag::Zooming {
-                        start_local: pos,
-                        start_radius: cam_snapshot.radius,
-                    };
-                    EventResult::Consumed
-                } else if mods.ctrl && mods.shift {
-                    self.refresh_pivot(pos);
-                    self.drag = CameraDrag::Pan { last_local: pos };
-                    EventResult::Consumed
-                } else if mods.ctrl {
-                    self.refresh_pivot(pos);
-                    self.drag = CameraDrag::Orbit { last_local: pos };
-                    EventResult::Consumed
+        use agg_view3d::navigation::{gesture_override, NavigationMode, PressKeys};
+        if !matches!(button, MouseButton::Left | MouseButton::Right | MouseButton::Middle) {
+            return EventResult::Ignored;
+        }
+        let tool = match gesture_override(PressKeys::new(button, mods)) {
+            Some(NavigationMode::Rotate) => ViewportTool::Rotate,
+            Some(NavigationMode::Translate) => ViewportTool::Pan,
+            Some(NavigationMode::Scale) => ViewportTool::Zoom,
+            _ => *self.inputs.tool.lock().unwrap(),
+        };
+        match tool {
+            ViewportTool::Select => {
+                // Hit-test in priority order:
+                //   1. Z control sphere — small target,
+                //      must win over the body underneath.
+                //   2. Rotate ring handle — also a small
+                //      target sitting off to the side of
+                //      the body; must win over the body.
+                //   3. Anything else (body or empty) →
+                //      Selecting variant with the body
+                //      pick captured so mouse-up can
+                //      reliably select, and mouse-move
+                //      past threshold can promote to
+                //      `DragBodyXY` for translate.
+                if let Some(pending) = self.try_start_z_drag(pos) {
+                    self.drag = pending;
+                } else if let Some(pending) = self.try_start_height_drag(pos) {
+                    self.drag = pending;
+                } else if let Some(pending) = self.try_start_rotate_drag(pos) {
+                    self.drag = pending;
                 } else {
-                    // No modifier → fall back to the active tool from the
-                    // viewport toolbar (Select / Rotate / Pan / Zoom).
-                    // `Select` keeps AtomArtist's original click-to-pick
-                    // behaviour; the others trade selection for camera
-                    // manipulation on plain left-drag.
-                    let tool = *self.inputs.tool.lock().unwrap();
-                    match tool {
-                        ViewportTool::Select => {
-                            // Hit-test in priority order:
-                            //   1. Z control sphere — small target,
-                            //      must win over the body underneath.
-                            //   2. Rotate ring handle — also a small
-                            //      target sitting off to the side of
-                            //      the body; must win over the body.
-                            //   3. Anything else (body or empty) →
-                            //      Selecting variant with the body
-                            //      pick captured so mouse-up can
-                            //      reliably select, and mouse-move
-                            //      past threshold can promote to
-                            //      `DragBodyXY` for translate.
-                            if let Some(pending) = self.try_start_z_drag(pos) {
-                                self.drag = pending;
-                            } else if let Some(pending) = self.try_start_height_drag(pos) {
-                                self.drag = pending;
-                            } else if let Some(pending) = self.try_start_rotate_drag(pos) {
-                                self.drag = pending;
-                            } else {
-                                let (picked_body, anchor_bed_pt) =
-                                    self.pick_body_and_bed_anchor(pos);
-                                self.drag = CameraDrag::Selecting {
-                                    start_local: pos,
-                                    moved: false,
-                                    picked_body,
-                                    anchor_bed_pt,
-                                };
-                            }
-                        }
-                        ViewportTool::Rotate => {
-                            self.refresh_pivot(pos);
-                            self.drag = CameraDrag::Orbit { last_local: pos };
-                        }
-                        ViewportTool::Pan => {
-                            self.refresh_pivot(pos);
-                            self.drag = CameraDrag::Pan { last_local: pos };
-                        }
-                        ViewportTool::Zoom => {
-                            self.drag = CameraDrag::Zooming {
-                                start_local: pos,
-                                start_radius: cam_snapshot.radius,
-                            };
-                        }
-                    }
-                    EventResult::Consumed
+                    let (picked_body, anchor_bed_pt) =
+                        self.pick_body_and_bed_anchor(pos);
+                    self.drag = CameraDrag::Selecting {
+                        start_local: pos,
+                        moved: false,
+                        picked_body,
+                        anchor_bed_pt,
+                    };
                 }
             }
-            _ => EventResult::Ignored,
+            ViewportTool::Rotate => {
+                self.refresh_pivot(pos);
+                self.drag = CameraDrag::Orbit { last_local: pos };
+            }
+            ViewportTool::Pan => {
+                self.refresh_pivot(pos);
+                self.drag = CameraDrag::Pan { last_local: pos };
+            }
+            ViewportTool::Zoom => {
+                self.drag = CameraDrag::Zooming {
+                    start_local: pos,
+                    start_radius: self.cam().radius,
+                };
+            }
         }
+        EventResult::Consumed
     }
 
     pub(super) fn on_mouse_move(&mut self, pos: Point) -> EventResult {

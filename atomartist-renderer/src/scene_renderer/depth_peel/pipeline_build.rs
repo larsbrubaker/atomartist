@@ -178,12 +178,12 @@ pub(super) fn build_peel_pipeline(
                 }),
                 Some(wgpu::ColorTargetState {
                     format: ACCUM_FORMAT,
-                    blend: Some(front_under_blend()),
+                    blend: Some(agg_view3d::peel::FRONT_ACCUM_BLEND),
                     write_mask: wgpu::ColorWrites::ALL,
                 }),
                 Some(wgpu::ColorTargetState {
                     format: ACCUM_FORMAT,
-                    blend: Some(back_over_blend()),
+                    blend: Some(agg_view3d::peel::BACK_ACCUM_BLEND),
                     write_mask: wgpu::ColorWrites::ALL,
                 }),
             ],
@@ -300,46 +300,6 @@ fn max_blend() -> wgpu::BlendState {
             src_factor: wgpu::BlendFactor::One,
             dst_factor: wgpu::BlendFactor::One,
             operation: wgpu::BlendOperation::Max,
-        },
-    }
-}
-
-#[inline]
-fn front_under_blend() -> wgpu::BlendState {
-    // Matches MatterCAD's RenderTarget[1] (premultiplied "under" blend):
-    //   colour = dstAlpha * srcRGB + 1 * dstRGB
-    //   alpha  =        0 * srcA   + (1 - srcA) * dstA
-    // Clear front_accum to (0, 0, 0, 1) so the first fragment uses
-    // dstAlpha = 1 (full transmittance).
-    wgpu::BlendState {
-        color: wgpu::BlendComponent {
-            src_factor: wgpu::BlendFactor::DstAlpha,
-            dst_factor: wgpu::BlendFactor::One,
-            operation: wgpu::BlendOperation::Add,
-        },
-        alpha: wgpu::BlendComponent {
-            src_factor: wgpu::BlendFactor::Zero,
-            dst_factor: wgpu::BlendFactor::OneMinusSrcAlpha,
-            operation: wgpu::BlendOperation::Add,
-        },
-    }
-}
-
-#[inline]
-fn back_over_blend() -> wgpu::BlendState {
-    // Matches MatterCAD's RenderTarget[2] (straight "over" blend):
-    //   colour = srcA * srcRGB + (1 - srcA) * dstRGB
-    //   alpha  =    1 * srcA   + (1 - srcA) * dstA
-    wgpu::BlendState {
-        color: wgpu::BlendComponent {
-            src_factor: wgpu::BlendFactor::SrcAlpha,
-            dst_factor: wgpu::BlendFactor::OneMinusSrcAlpha,
-            operation: wgpu::BlendOperation::Add,
-        },
-        alpha: wgpu::BlendComponent {
-            src_factor: wgpu::BlendFactor::One,
-            dst_factor: wgpu::BlendFactor::OneMinusSrcAlpha,
-            operation: wgpu::BlendOperation::Add,
         },
     }
 }
